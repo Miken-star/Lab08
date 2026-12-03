@@ -1,0 +1,47 @@
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python caches & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+
+# IDE & Editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Hugging Face model caches & weights (NEVER commit model caches)
+.cache/
+cache/
+hf_cache/
+huggingface/
+.huggingface/
+models/
+pretrained_models/
+*.bin
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.ckpt
+*.h5
+
+# Environment variables & secrets
+.env
+.streamlit/secrets.toml
+
+# OS generated files
+.DS_Store
+Thumbs.db
