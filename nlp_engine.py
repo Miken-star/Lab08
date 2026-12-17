@@ -1,15 +1,15 @@
 """
-MyTravelHelper — Core NLP Engine Module
-=======================================
+MyTravelHelper — Core NLP Engine Module (Lab 09 Multilingual Upgrade)
+=====================================================================
 Provides cached, CPU-optimized Hugging Face Transformers pipelines and
-business-logic helpers for travel review & traveler query analysis:
-  1. Overall Sentiment Analysis
-  2. Aspect-Based Sentiment Analysis (ABSA)
-  3. Intent Classification & Named Entity Recognition (NER)
-  4. Multi-Label Travel Topic Detection
+business-logic helpers for multilingual (Vietnamese & English) travel analysis:
+  1. Automatic Language Detection & VI -> EN Preprocessing (`translator.py`)
+  2. Overall Sentiment Analysis
+  3. Aspect-Based Sentiment Analysis (ABSA)
+  4. Intent Classification & Named Entity Recognition (NER)
+  5. Multi-Label Travel Topic Detection
 
-All models are free, open-source, English-capable, and run 100% locally on CPU
-without any paid external APIs.
+All AI models are free, open-source, and run 100% locally on CPU without paid APIs.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from typing import Any
 
 import streamlit as st
 from transformers import pipeline
+
+from translator import detect_language, translate_text
 
 # ---------------------------------------------------------------------------
 # Model Identifiers (Optimized for CPU & Streamlit Community Cloud < 2.7 GB RAM)
@@ -59,83 +61,115 @@ ENTITY_COLORS: dict[str, dict[str, str]] = {
 }
 
 # ---------------------------------------------------------------------------
-# Curated Sample Texts for Quick Testing in UI & Notebook
+# Curated Multilingual Sample Texts (Vietnamese & English) for Quick Testing
 # ---------------------------------------------------------------------------
 SAMPLE_TEXTS: dict[str, dict[str, str]] = {
     "sentiment": {
-        "Positive Boutique Hotel": (
+        "🇻🇳 Khách sạn Đà Lạt (VI)": (
+            "Chúng tôi đã có kỳ nghỉ tuyệt vời tại khách sạn gần hồ Xuân Hương ở Đà Lạt. "
+            "Nhân viên tiếp đón rất ấm áp, phòng sạch sẽ và có tầm nhìn ra đồi thông tuyệt đẹp."
+        ),
+        "🇬🇧 Positive Boutique Hotel (EN)": (
             "We had an unforgettable stay at the riverside boutique hotel in Kyoto! "
             "The staff welcomed us warmly with matcha tea, and the suite had a breathtaking "
             "view of the garden. Everything felt calm, spotless, and thoughtfully designed."
         ),
-        "Negative Airport Transfer": (
+        "🇬🇧 Negative Airport Transfer (EN)": (
             "Our shuttle never showed up at the terminal and nobody answered the support line "
             "for over an hour. We ended up paying triple for a late-night cab. "
             "It was a stressful and disappointing start to our vacation."
         ),
-        "Mixed City Break": (
-            "The central location near the metro station made exploring effortless. "
-            "Unfortunately, street noise kept us awake past midnight and the air conditioning "
-            "barely cooled the bedroom."
-        ),
     },
     "absa": {
-        "Mixed Luxury Hotel Review": (
+        "🇻🇳 Khách sạn Đà Nẵng (VI)": (
+            "Phòng ốc rất rộng rãi, sạch sẽ và có ban công nhìn thẳng ra biển Mỹ Khê. "
+            "Tuy nhiên giá phòng khá đắt so với những tiện ích đi kèm. "
+            "Dịch vụ lễ tân cực kỳ thân thiện và hỗ trợ nhận phòng sớm rất nhiệt tình. "
+            "Đáng tiếc là đồ ăn sáng nguội và ít món để lựa chọn."
+        ),
+        "🇻🇳 Resort Phú Quốc (VI)": (
+            "Giá phòng trọn gói rất hợp lý cho gia đình đi nghỉ dưỡng cuối tuần. "
+            "Đồ ăn hải sản tại nhà hàng tươi ngon và đậm đà hương vị địa phương. "
+            "Nhân viên phục vụ hồ bơi chu đáo, luôn mang nước mát kịp thời. "
+            "Phòng ngủ thiết kế đẹp, giường êm ái và yên tĩnh."
+        ),
+        "🇬🇧 Mixed Luxury Hotel (EN)": (
             "The rooms were spacious, spotless, and had an incredible ocean view. "
             "However, the room price felt way too expensive for what was included. "
             "The front desk service was exceptionally friendly and checked us in early. "
             "Unfortunately, the breakfast food was cold and lacked variety."
         ),
-        "Budget Hostel Stay": (
+        "🇬🇧 Budget Hostel Stay (EN)": (
             "The nightly price was unbeatable for backpackers on a tight budget. "
             "The shared rooms were cramped and the beds squeaked all night. "
             "Reception service was slow and unhelpful when we asked for extra towels. "
             "On the bright side, the homemade street food served at the rooftop cafe was delicious."
         ),
-        "Resort & Spa Experience": (
-            "Our suite rooms were beautifully decorated with plush bedding and a private balcony. "
-            "Dinner food at the seafood grill was fresh and full of local flavor. "
-            "Poolside service was attentive and always brought cold water promptly. "
-            "Overall the package price offered great value for a five-star resort."
-        ),
     },
     "intent_ner": {
-        "Hotel Booking (Paris)": (
+        "🇻🇳 Đặt khách sạn (VI)": (
+            "Xin chào, tôi là Nguyễn Minh Anh, tôi muốn đặt phòng 3 đêm tại khách sạn "
+            "InterContinental Danang gần Bán đảo Sơn Trà vào thứ Sáu tuần sau."
+        ),
+        "🇻🇳 Tìm nhà hàng (VI)": (
+            "Bạn có thể gợi ý một quán phở bò ngon gần Hồ Hoàn Kiếm ở Hà Nội "
+            "cho gia đình anh Trần Hoàng Nam tối nay không?"
+        ),
+        "🇻🇳 Hỏi chuyến bay (VI)": (
+            "Hành lý ký gửi của chuyến bay Vietnam Airlines VN210 từ sân bay Tân Sơn Nhất "
+            "đi Nội Bài được phép mang tối đa bao nhiêu kg?"
+        ),
+        "🇬🇧 Hotel Booking (EN)": (
             "Hi, my name is Sarah Johnson and I want to book a 3-night stay at Hilton Paris Opera "
             "near the Eiffel Tower next Friday."
         ),
-        "Restaurant Search (Tokyo)": (
-            "Can you recommend an authentic Japanese ramen restaurant near Shibuya Station in Tokyo "
-            "for David Chen tonight?"
-        ),
-        "Flight Inquiry (Singapore)": (
-            "What is the baggage allowance for Singapore Airlines flight SQ321 departing from "
-            "London Heathrow to Changi Airport?"
-        ),
-        "Directions Request (Rome)": (
-            "How do I get from Roma Termini station to the Colosseum by metro without getting lost?"
-        ),
-        "Customer Complaint (Resort)": (
+        "🇬🇧 Complaint (EN)": (
             "I want to file a formal complaint against Marriott Beach Resort in Phuket because "
             "Manager Alex Brown refused to refund our double-charged reservation."
         ),
     },
     "topics": {
-        "Backpacking Southeast Asia": (
+        "🇻🇳 Du lịch Hội An - Đà Nẵng (VI)": (
+            "Chúng tôi thuê homestay gia đình ở Hội An với giá dưới 500 nghìn một đêm, "
+            "đi xe buýt và tàu hỏa ra Đà Nẵng, thưởng thức cao lầu và mì Quảng ở chợ đêm. "
+            "Đi dạo quanh phố cổ vào buổi tối rất an toàn và có nhiều điểm tham quan lịch sử."
+        ),
+        "🇻🇳 Kinh nghiệm an toàn & di chuyển (VI)": (
+            "Khi đến sân bay vào ban đêm, bạn nên đặt taxi chính hãng hoặc tàu điện nhanh về khách sạn. "
+            "Hãy cất hộ chiếu trong két sắt khách sạn và đi trên những tuyến phố chính có đèn sáng."
+        ),
+        "🇬🇧 Backpacking SE Asia (EN)": (
             "We stayed at a cozy family guesthouse in Hanoi for under $20 a night, took the "
             "overnight sleeper train to Da Nang, and tried amazing pho and banh mi at local night "
             "markets. Walking around the Old Quarter felt very safe even late in the evening."
         ),
-        "European City Tour": (
+        "🇬🇧 European City Tour (EN)": (
             "Buying a 72-hour metro pass in Vienna saved us a lot of money while hopping between "
             "Schonbrunn Palace, Belvedere Museum, and historic cathedrals. We balanced our daily "
             "budget by grabbing fresh pastries from neighborhood bakeries."
         ),
-        "Solo Safety & Transit Guide": (
-            "Always book licensed airport taxis or use the express rail line when arriving late "
-            "at night. Keep copies of your passport at the hotel safe and stick to well-lit "
-            "main avenues in unfamiliar districts."
-        ),
+    },
+    "translator": {
+        "vi_to_en": {
+            "🇻🇳 Đánh giá khách sạn": (
+                "Khách sạn nằm ngay trung tâm thành phố Đà Nẵng, rất thuận tiện để đi bộ ra biển "
+                "và các quán hải sản địa phương. Nhân viên lễ tân nói tiếng Anh tốt và luôn sẵn lòng hỗ trợ."
+            ),
+            "🇻🇳 Lịch trình du lịch": (
+                "Ngày mai chúng tôi sẽ khởi hành từ Hà Nội lúc 7 giờ sáng để tham quan Vịnh Hạ Long, "
+                "sau đó ăn trưa trên du thuyền và chèo thuyền kayak vào buổi chiều."
+            ),
+        },
+        "en_to_vi": {
+            "🇬🇧 Hotel Review": (
+                "The riverside boutique hotel in Kyoto offered spotless rooms, attentive concierge "
+                "service, and a peaceful garden view just five minutes from the metro station."
+            ),
+            "🇬🇧 Flight & Visa Inquiry": (
+                "Could you please confirm our boarding gate at Changi Airport and let us know "
+                "whether airport shuttle service to the downtown hotel is included in the booking?"
+            ),
+        },
     },
 }
 
@@ -175,7 +209,7 @@ def load_ner_pipeline():
 
 
 # ---------------------------------------------------------------------------
-# Text Preprocessing Helpers
+# Text Preprocessing & Multilingual Translation Helpers
 # ---------------------------------------------------------------------------
 def clean_text(text: str) -> str:
     """Normalize whitespace and strip leading/trailing noise."""
@@ -183,6 +217,64 @@ def clean_text(text: str) -> str:
         return ""
     cleaned = re.sub(r"\s+", " ", text).strip()
     return cleaned
+
+
+def prepare_english_input(text: str) -> dict[str, Any]:
+    """
+    Detect the language of `text` using `translator.py`. If the text is in
+    Vietnamese ('vi') or another non-English language, translate it to English
+    ('en') so downstream English Hugging Face models can process it accurately.
+
+    Returns a metadata dict containing:
+      - `original_text`: normalized original input
+      - `processed_text`: English text passed to HF pipelines
+      - `detected_lang`: detected ISO language code (e.g. 'vi', 'en')
+      - `translated_text`: translated English string if translation occurred, else None
+      - `was_translated`: True when input was translated to English
+      - `translation_error`: error message if translation failed, else None
+    """
+    cleaned = clean_text(text)
+    if not cleaned:
+        return {
+            "original_text": "",
+            "processed_text": "",
+            "detected_lang": "unknown",
+            "translated_text": None,
+            "was_translated": False,
+            "translation_error": None,
+        }
+
+    detected_lang = detect_language(cleaned)
+    if detected_lang == "vi" or detected_lang not in ("en", "unknown"):
+        trans_res = translate_text(cleaned, src=detected_lang, dest="en")
+        if trans_res["success"] and trans_res["translated_text"].strip():
+            translated_clean = clean_text(trans_res["translated_text"])
+            resolved_src = trans_res["src_lang"] if trans_res["src_lang"] != "unknown" else detected_lang
+            return {
+                "original_text": cleaned,
+                "processed_text": translated_clean,
+                "detected_lang": resolved_src,
+                "translated_text": translated_clean,
+                "was_translated": True,
+                "translation_error": None,
+            }
+        return {
+            "original_text": cleaned,
+            "processed_text": cleaned,
+            "detected_lang": detected_lang,
+            "translated_text": None,
+            "was_translated": False,
+            "translation_error": trans_res.get("error") or "Translation service unavailable.",
+        }
+
+    return {
+        "original_text": cleaned,
+        "processed_text": cleaned,
+        "detected_lang": detected_lang,
+        "translated_text": None,
+        "was_translated": False,
+        "translation_error": None,
+    }
 
 
 def split_sentences(text: str, split_contrasts: bool = True) -> list[str]:
@@ -238,24 +330,33 @@ def split_sentences(text: str, split_contrasts: bool = True) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Task 1: Overall Sentiment Analysis
+# Task 1: Overall Sentiment Analysis (Multilingual via translator.py)
 # ---------------------------------------------------------------------------
 def analyze_sentiment(text: str) -> dict[str, Any]:
     """
     Analyze overall sentiment and per-sentence sentiment breakdown for a review.
+    Automatically detects language and translates Vietnamese input to English.
     """
-    cleaned = clean_text(text)
-    if not cleaned:
-        return {"overall": None, "sentences": []}
+    prep = prepare_english_input(text)
+    processed = prep["processed_text"]
+    if not processed:
+        return {
+            "overall": None,
+            "sentences": [],
+            "detected_lang": prep["detected_lang"],
+            "translated_text": prep["translated_text"],
+            "was_translated": prep["was_translated"],
+            "translation_error": prep["translation_error"],
+        }
 
     clf = load_sentiment_pipeline()
-    overall_raw = clf(cleaned, truncation=True)[0]
+    overall_raw = clf(processed, truncation=True)[0]
     overall = {
         "label": str(overall_raw["label"]).upper(),
         "score": round(float(overall_raw["score"]), 4),
     }
 
-    sentences = split_sentences(cleaned, split_contrasts=False)
+    sentences = split_sentences(processed, split_contrasts=False)
     sentence_results: list[dict[str, Any]] = []
     if sentences:
         preds = clf(sentences, truncation=True)
@@ -268,7 +369,14 @@ def analyze_sentiment(text: str) -> dict[str, Any]:
                 }
             )
 
-    return {"overall": overall, "sentences": sentence_results}
+    return {
+        "overall": overall,
+        "sentences": sentence_results,
+        "detected_lang": prep["detected_lang"],
+        "translated_text": prep["translated_text"],
+        "was_translated": prep["was_translated"],
+        "translation_error": prep["translation_error"],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -280,26 +388,44 @@ def analyze_absa(
     min_aspect_score: float = 0.25,
 ) -> dict[str, Any]:
     """
-    Perform Aspect-Based Sentiment Analysis (ABSA):
-      1. Split the review into individual sentences/clauses.
-      2. Use Zero-Shot Classification to identify the primary aspect for each sentence.
-      3. Run Sentiment Analysis (POSITIVE/NEGATIVE + confidence) on each sentence.
-      4. Aggregate per-aspect sentiment summaries.
+    Perform Aspect-Based Sentiment Analysis (ABSA) on Vietnamese or English reviews:
+      1. Detect language and translate to English if Vietnamese/non-English.
+      2. Split the English review into individual sentences/clauses.
+      3. Use Zero-Shot Classification to identify the primary aspect for each sentence.
+      4. Run Sentiment Analysis (POSITIVE/NEGATIVE + confidence) on each sentence.
+      5. Aggregate overall and per-aspect sentiment summaries.
     """
     labels = aspect_labels or DEFAULT_ASPECT_LABELS
-    cleaned = clean_text(review_text)
-    if not cleaned:
-        return {"sentence_results": [], "aspect_summary": [], "overall_sentiment": None}
+    prep = prepare_english_input(review_text)
+    processed = prep["processed_text"]
+    if not processed:
+        return {
+            "sentence_results": [],
+            "aspect_summary": [],
+            "overall_sentiment": None,
+            "detected_lang": prep["detected_lang"],
+            "translated_text": prep["translated_text"],
+            "was_translated": prep["was_translated"],
+            "translation_error": prep["translation_error"],
+        }
 
     zsc = load_zero_shot_pipeline()
     sent_clf = load_sentiment_pipeline()
 
-    sentences = split_sentences(cleaned, split_contrasts=True)
+    sentences = split_sentences(processed, split_contrasts=True)
     if not sentences:
-        return {"sentence_results": [], "aspect_summary": [], "overall_sentiment": None}
+        return {
+            "sentence_results": [],
+            "aspect_summary": [],
+            "overall_sentiment": None,
+            "detected_lang": prep["detected_lang"],
+            "translated_text": prep["translated_text"],
+            "was_translated": prep["was_translated"],
+            "translation_error": prep["translation_error"],
+        }
 
     # Overall sentiment of the full review
-    overall_raw = sent_clf(cleaned, truncation=True)[0]
+    overall_raw = sent_clf(processed, truncation=True)[0]
     overall_sentiment = {
         "label": str(overall_raw["label"]).upper(),
         "score": round(float(overall_raw["score"]), 4),
@@ -391,6 +517,10 @@ def analyze_absa(
         "sentence_results": sentence_results,
         "aspect_summary": aspect_summary,
         "overall_sentiment": overall_sentiment,
+        "detected_lang": prep["detected_lang"],
+        "translated_text": prep["translated_text"],
+        "was_translated": prep["was_translated"],
+        "translation_error": prep["translation_error"],
     }
 
 
@@ -404,10 +534,12 @@ def analyze_intent_and_entities(
     """
     Classify the traveler's intent via Zero-Shot Classification and extract
     named entities (LOC, ORG, PER, MISC) via dslim/bert-base-NER.
+    Automatically translates Vietnamese queries to English before inference.
     """
     labels = intent_labels or DEFAULT_INTENT_LABELS
-    cleaned = clean_text(query_text)
-    if not cleaned:
+    prep = prepare_english_input(query_text)
+    processed = prep["processed_text"]
+    if not processed:
         return {
             "top_intent": None,
             "top_intent_score": 0.0,
@@ -415,13 +547,17 @@ def analyze_intent_and_entities(
             "entities": [],
             "grouped_entities": {},
             "highlighted_html": "",
+            "detected_lang": prep["detected_lang"],
+            "translated_text": prep["translated_text"],
+            "was_translated": prep["was_translated"],
+            "translation_error": prep["translation_error"],
         }
 
     zsc = load_zero_shot_pipeline()
     ner = load_ner_pipeline()
 
     zs_out = zsc(
-        cleaned,
+        processed,
         candidate_labels=labels,
         hypothesis_template="The user wants to {}.",
         multi_label=False,
@@ -431,7 +567,7 @@ def analyze_intent_and_entities(
         for lbl, sc in zip(zs_out["labels"], zs_out["scores"])
     ]
 
-    raw_entities = ner(cleaned)
+    raw_entities = ner(processed)
     entities: list[dict[str, Any]] = []
     grouped: dict[str, list[str]] = {"LOC": [], "ORG": [], "PER": [], "MISC": []}
 
@@ -449,12 +585,12 @@ def analyze_intent_and_entities(
         ):
             prev = entities[-1]
             prev["end"] = end
-            prev["word"] = cleaned[prev["start"]:end].strip()
+            prev["word"] = processed[prev["start"]:end].strip()
             prev["score"] = round((prev["score"] + score) / 2.0, 4)
             continue
 
-        # Use exact substring from input text for clean word reconstruction
-        surface_word = cleaned[start:end].strip() or str(ent["word"]).strip()
+        # Use exact substring from processed text for clean word reconstruction
+        surface_word = processed[start:end].strip() or str(ent["word"]).strip()
         entities.append(
             {
                 "word": surface_word,
@@ -471,7 +607,7 @@ def analyze_intent_and_entities(
         if item["word"] not in grouped[group]:
             grouped[group].append(item["word"])
 
-    highlighted_html = render_highlighted_entities_html(cleaned, entities)
+    highlighted_html = render_highlighted_entities_html(processed, entities)
 
     return {
         "top_intent": intent_scores[0]["intent"],
@@ -480,6 +616,10 @@ def analyze_intent_and_entities(
         "entities": entities,
         "grouped_entities": grouped,
         "highlighted_html": highlighted_html,
+        "detected_lang": prep["detected_lang"],
+        "translated_text": prep["translated_text"],
+        "was_translated": prep["was_translated"],
+        "translation_error": prep["translation_error"],
     }
 
 
@@ -544,16 +684,25 @@ def detect_topics(
 ) -> dict[str, Any]:
     """
     Detect multiple travel topics simultaneously using Zero-Shot Classification
-    with `multi_label=True`.
+    with `multi_label=True`. Automatically translates Vietnamese input to English.
     """
     labels = topic_labels or DEFAULT_TOPIC_LABELS
-    cleaned = clean_text(text)
-    if not cleaned:
-        return {"detected_topics": [], "all_scores": [], "threshold": threshold}
+    prep = prepare_english_input(text)
+    processed = prep["processed_text"]
+    if not processed:
+        return {
+            "detected_topics": [],
+            "all_scores": [],
+            "threshold": threshold,
+            "detected_lang": prep["detected_lang"],
+            "translated_text": prep["translated_text"],
+            "was_translated": prep["was_translated"],
+            "translation_error": prep["translation_error"],
+        }
 
     zsc = load_zero_shot_pipeline()
     zs_out = zsc(
-        cleaned,
+        processed,
         candidate_labels=labels,
         hypothesis_template="This text is about {}.",
         multi_label=True,
@@ -573,4 +722,8 @@ def detect_topics(
         "detected_topics": detected_topics,
         "all_scores": all_scores,
         "threshold": threshold,
+        "detected_lang": prep["detected_lang"],
+        "translated_text": prep["translated_text"],
+        "was_translated": prep["was_translated"],
+        "translation_error": prep["translation_error"],
     }

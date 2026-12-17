@@ -6,3 +6,13 @@ huggingface_hub
 pandas
 sentencepiece
 tiktoken
+googletrans==4.0.2
+fastapi
+uvicorn[standard]
+firebase-admin
+python-dotenv
+requests
+httpx
+pydantic
+unidecode
+pytest
